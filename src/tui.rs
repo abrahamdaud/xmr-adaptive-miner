@@ -1,7 +1,14 @@
-//! Non-blocking Terminal UI using ratatui.
-//! Shows live hashrate, per-core temperature (when available),
-//! pool health scores, and quick keys: [P]ause, [M]ode, [S]witch pool.
+//! Non-blocking Terminal User Interface.
+//!
+//! Lives entirely inside the Control Plane so it can never starve
+//! the Compute Plane workers.
+//!
+//! Planned features (next iteration):
+//! - Live hashrate graph
+//! - Per-core temperature (when sensors are available)
+//! - Pool health score table
+//! - Quick keys: [P] Pause, [M] Switch mode, [S] Force pool switch
 
-// Full implementation left for next iteration.
-// The important design point is that the TUI lives entirely in the
-// Control Plane and never blocks the Compute Plane.
+// The module is intentionally kept minimal for now.
+// The important architectural decision is already made:
+// TUI code must never run on the same threads as RandomX hashing.

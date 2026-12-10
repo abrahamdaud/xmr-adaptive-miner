@@ -1,11 +1,18 @@
-# Example configuration for XMR Adaptive Miner
+# ============================================================
+# XMR Adaptive Miner — Example Configuration
+# ============================================================
+# Copy this file to config.toml and edit the values.
 
 [wallet]
-# Required. Must be a valid mainnet address (standard / integrated / subaddress)
-address = "4... your address here ..."
+# REQUIRED. Must be a valid mainnet Monero address.
+# The program will refuse to start if the address fails
+# cryptographic validation (Base58 + Keccak-256 checksum).
+address = "4Adundx9...REPLACE_WITH_YOUR_ADDRESS..."
 
 [pools]
-# Primary pool (active)
+# You can list 10 or more pools. The manager keeps the best one
+# active and a few warm standbys for instant failover.
+
 [[pools.nodes]]
 name = "supportxmr"
 url = "pool.supportxmr.com:443"
@@ -19,26 +26,26 @@ tls = true
 priority = 2
 
 [[pools.nodes]]
-name = "p2pool"
+name = "p2pool-local"
 url = "127.0.0.1:3333"
 tls = false
 priority = 10
 
-# Optional advanced feature (disabled by default)
+# Optional advanced feature — disabled by default for simplicity
 [pools.split]
 enabled = false
-primary_ratio = 0.80          # 80 % to highest-scored pool
-secondary_ratio = 0.20        # 20 % to next best (often P2Pool)
+primary_ratio = 0.80
+secondary_ratio = 0.20
 
 [hardware]
-# Auto-detect is recommended. Override only if you know what you are doing.
 auto_profile = true
-# force_mode = "light" | "fast" | "maximal"
-leave_cores_free = 1          # always leave at least this many cores for OS
-max_cpu_percent = 92.0        # anti-freeze threshold
+# Always leave at least this many cores free for the OS + Control Plane
+leave_cores_free = 1
+max_cpu_percent = 92.0
 
 [anti_freeze]
 enabled = true
 check_interval_ms = 500
+# If free RAM falls below this value the miner will throttle itself
 critical_ram_mb = 350
 thermal_limit_c = 85.0

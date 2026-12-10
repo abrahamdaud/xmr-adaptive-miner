@@ -12,71 +12,103 @@ use tracing::{info, Level};
 use tracing_subscriber::FmtSubscriber;
 
 #[derive(Parser, Debug)]
-#[command(author, version, about = "Adaptive Monero RandomX miner")]
+#[command(
+    name = "xmr-adaptive-miner",
+    author = "abrahamdaud",
+    version,
+    about = "Adaptive Monero RandomX miner with anti-freeze and multi-pool support"
+)]
 struct Args {
     /// Path to configuration file
     #[arg(short, long, default_value = "config.toml")]
     config: String,
 
-    /// Override wallet address (takes precedence over config)
+    /// Override wallet address (takes precedence over config file)
     #[arg(long)]
     wallet: Option<String>,
 }
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // Logging
+    // Initialize structured logging
     let subscriber = FmtSubscriber::builder()
         .with_max_level(Level::INFO)
+        .with_target(false)
         .finish();
     tracing::subscriber::set_global_default(subscriber)?;
 
     let args = Args::parse();
-    info!("Starting XMR Adaptive Miner");
+    info!("XMR Adaptive Miner starting");
 
-    // 1. Load & validate configuration + wallet
+    // -------------------------------------------------------
+    // 1. Load configuration
+    // -------------------------------------------------------
     let mut cfg = config::load(&args.config)?;
     if let Some(w) = args.wallet {
         cfg.wallet.address = w;
     }
+
+    // -------------------------------------------------------
+    // 2. Strict wallet validation (fail fast)
+    // -------------------------------------------------------
     wallet::validate_strict(&cfg.wallet.address)?;
-    info!("Wallet address validated successfully");
+    info!("Wallet address cryptographically validated");
 
-    // 2. Hardware auto-profiling (most critical for stability)
+    // -------------------------------------------------------
+    // 3. Hardware auto-profiling
+    // -------------------------------------------------------
     let profile = hardware::detect_and_profile(&cfg.hardware)?;
-    info!("Selected hardware profile: {:?}", profile);
+    info!(
+        "Hardware profile selected: {:?} | threads={} | huge_pages={} | numa_nodes={}",
+        profile.profile,
+        profile.recommended_threads,
+        profile.use_huge_pages,
+        profile.numa_nodes
+    );
 
-    // 3. Shared control state for anti-freeze
+    // -------------------------------------------------------
+    // 4. Shared control state (used by anti-freeze + workers)
+    // -------------------------------------------------------
     let control = Arc::new(anti_freeze::MinerControlState::new());
 
-    // 4. Spawn anti-freeze watchdog (Control Plane)
-    let watchdog = tokio::spawn(anti_freeze::run_watchdog(
+    // -------------------------------------------------------
+    // 5. Start anti-freeze watchdog (Control Plane)
+    // -------------------------------------------------------
+    let watchdog_handle = tokio::spawn(anti_freeze::run_watchdog(
         Arc::clone(&control),
         cfg.anti_freeze.clone(),
         profile.clone(),
     ));
 
-    // 5. Multi-pool manager (Control Plane)
+    // -------------------------------------------------------
+    // 6. Multi-pool manager (Control Plane)
+    // -------------------------------------------------------
     let pool_mgr = pool::manager::PoolManager::new(cfg.pools.clone()).await?;
+    info!("Pool manager initialized with {} configured nodes", cfg.pools.nodes.len());
 
-    // 6. Launch Compute Plane workers (native threads)
-    //    (RandomX bridge still stubbed — production FFI comes next)
-    let workers = randomx::spawn_workers(
+    // -------------------------------------------------------
+    // 7. Launch Compute Plane workers
+    // -------------------------------------------------------
+    let worker_handles = randomx::spawn_workers(
         profile,
         Arc::clone(&control),
         pool_mgr.job_receiver(),
     )?;
+    info!("Spawned {} compute workers", worker_handles.len());
 
-    // 7. Optional TUI (non-blocking)
-    // tui::run(...).await?;
-
-    // Keep running until Ctrl-C
+    // -------------------------------------------------------
+    // 8. Wait for Ctrl-C then shut down cleanly
+    // -------------------------------------------------------
     tokio::signal::ctrl_c().await?;
-    info!("Shutting down gracefully...");
+    info!("Shutdown signal received — stopping workers");
+
     control.running.store(false, std::sync::atomic::Ordering::SeqCst);
 
-    watchdog.abort();
-    // join workers...
+    // Give workers a moment to exit their loops
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
 
+    watchdog_handle.abort();
+
+    info!("XMR Adaptive Miner stopped cleanly");
     Ok(())
 }

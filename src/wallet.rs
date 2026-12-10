@@ -1,28 +1,32 @@
 use monero::util::address::Address;
+use monero::Network;
 use std::str::FromStr;
 use thiserror::Error;
+use tracing::info;
 
 #[derive(Error, Debug)]
 pub enum WalletError {
-    #[error("Invalid Monero address: {0}")]
+    #[error("Invalid Monero address format or checksum: {0}")]
     Invalid(String),
+    #[error("Only mainnet addresses are supported in this version")]
+    WrongNetwork,
 }
 
-/// Strict cryptographic validation before any mining starts.
-/// Never accepts private keys or seeds.
+/// Perform full cryptographic validation of a Monero address.
+/// This is the last line of defence before any mining work begins.
+/// The function never accepts or handles private keys / seed phrases.
 pub fn validate_strict(addr: &str) -> Result<(), WalletError> {
-    // Use the official monero crate — it already performs
-    // Base58 decoding + Keccak-256 checksum + network byte checks.
-    match Address::from_str(addr) {
-        Ok(a) => {
-            // Extra safety: only mainnet for now
-            if a.network != monero::Network::Mainnet {
-                return Err(WalletError::Invalid(
-                    "Only mainnet addresses are currently supported".into(),
-                ));
-            }
-            Ok(())
-        }
-        Err(e) => Err(WalletError::Invalid(e.to_string())),
+    let parsed = Address::from_str(addr).map_err(|e| WalletError::Invalid(e.to_string()))?;
+
+    if parsed.network != Network::Mainnet {
+        return Err(WalletError::WrongNetwork);
     }
+
+    // At this point the address has passed:
+    // - Base58 alphabet check
+    // - Correct length for its type
+    // - Network byte
+    // - Keccak-256 checksum
+    info!("Address type validated and checksum verified");
+    Ok(())
 }

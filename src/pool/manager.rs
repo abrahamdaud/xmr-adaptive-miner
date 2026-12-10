@@ -1,33 +1,47 @@
-use super::score::PoolStats;
 use crate::config::PoolsConfig;
-use std::sync::Arc;
+use super::score::PoolStats;
+use std::collections::HashMap;
 use tokio::sync::broadcast;
+use tracing::info;
 
-/// Placeholder for a received mining job from a pool.
-#[derive(Clone, Debug)]
+/// A mining job received from a pool (placeholder structure).
+#[derive(Debug, Clone)]
 pub struct Job {
     pub id: String,
-    // blob, target, seed_hash, etc. would go here
+    pub blob: Vec<u8>,
+    pub target: u64,
+    // seed_hash, height, etc. would be added in full implementation
 }
 
 pub struct PoolManager {
-    // In full implementation: active + standby connections, scoring loop
     job_tx: broadcast::Sender<Job>,
+    // In a complete version this would hold active + standby connections
+    // and a background task that continuously updates PoolStats.
+    _stats: HashMap<String, PoolStats>,
 }
 
 impl PoolManager {
     pub async fn new(cfg: PoolsConfig) -> anyhow::Result<Self> {
-        let (job_tx, _) = broadcast::channel(32);
+        let (job_tx, _) = broadcast::channel::<Job>(64);
 
-        // TODO: open TCP/TLS connections to all nodes,
-        // keep 1 active + 2-3 warm standbys,
-        // continuously update latency & reject stats,
-        // perform zero-downtime failover.
+        info!("Configured pools:");
+        for node in &cfg.nodes {
+            info!("  - {} ({}) tls={} priority={}", node.name, node.url, node.tls, node.priority);
+        }
 
-        // Hashrate splitting remains an advanced option (cfg.split)
-        // and is disabled by default for simplicity.
+        // Hashrate splitting remains disabled by default.
+        // Enabling it requires the advanced `split` section in config.toml.
 
-        Ok(Self { job_tx })
+        // Future work:
+        // 1. Open TCP/TLS connections to all nodes
+        // 2. Keep 1 active + 2–3 warm standbys
+        // 3. Continuously measure latency & reject rate
+        // 4. Perform seamless failover when primary degrades
+
+        Ok(Self {
+            job_tx,
+            _stats: HashMap::new(),
+        })
     }
 
     pub fn job_receiver(&self) -> broadcast::Receiver<Job> {

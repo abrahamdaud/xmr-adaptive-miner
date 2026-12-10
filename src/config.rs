@@ -1,5 +1,14 @@
 use serde::Deserialize;
 use std::fs;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    #[error("Failed to read config file: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("Failed to parse TOML: {0}")]
+    Toml(#[from] toml::de::Error),
+}
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct Config {
@@ -17,6 +26,7 @@ pub struct WalletConfig {
 #[derive(Debug, Deserialize, Clone)]
 pub struct PoolsConfig {
     pub nodes: Vec<PoolNodeConfig>,
+    #[serde(default)]
     pub split: Option<SplitConfig>,
 }
 
@@ -50,7 +60,7 @@ pub struct AntiFreezeConfig {
     pub thermal_limit_c: f32,
 }
 
-pub fn load(path: &str) -> anyhow::Result<Config> {
+pub fn load(path: &str) -> Result<Config, ConfigError> {
     let content = fs::read_to_string(path)?;
     let cfg: Config = toml::from_str(&content)?;
     Ok(cfg)
