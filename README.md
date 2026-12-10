@@ -1,66 +1,91 @@
 # XMR Adaptive Miner
 
-**Production-oriented adaptive Monero (RandomX) miner written in pure Rust architecture.**
+**Adaptive Monero (RandomX) miner architecture written in Rust.**
 
-Designed from the ground up for:
+Built for real-world stability: from 4 GB laptops that must remain usable, to dedicated multi-socket servers that should extract maximum hashrate.
 
-- **Zero-freeze stability** on everything from 4 GB laptops to multi-socket servers
-- Automatic hardware detection and mode selection (Light / Fast / Maximal)
-- Real-time anti-freeze controller that protects system responsiveness
-- Multi-pool support (10+ pools) with continuous health scoring and zero-downtime failover
-- Strict cryptographic wallet address validation before any work starts
-- Clean separation of concerns using three isolated planes
+## Design Goals
 
-## Architecture Overview
+- **Zero-freeze behaviour** on shared machines
+- Automatic hardware profiling (Light / Fast / Maximal)
+- Continuous anti-freeze controller
+- Multi-pool support with health scoring and seamless failover
+- Cryptographically strict wallet validation before any work starts
+- Clean separation into three isolated planes
+
+## Architecture
 
 ```
-┌──────────────────────────────────────────────────────────┐
-│                 Control & Telemetry Plane (tokio)          │
-│   network • pool health • sensors • anti-freeze • TUI/CLI  │
-├──────────────────────────────────────────────────────────┤
-│                 Compute Plane (native threads)             │
-│   core-affinity pinned workers • RandomX hash loops        │
-├──────────────────────────────────────────────────────────┤
-│              RandomX Engine Bridge (safe FFI)              │
-│   RAII dataset/cache management • epoch handling           │
-└──────────────────────────────────────────────────────────┘
+Control & Telemetry Plane (tokio async)
+    ├─ network / Stratum
+    ├─ pool health & scoring
+    ├─ sensors + anti-freeze watchdog
+    └─ TUI / CLI
+
+Compute Plane (native OS threads)
+    ├─ one worker per recommended thread
+    ├─ optional core affinity
+    └─ respects live throttle from watchdog
+
+RandomX Engine Bridge (safe FFI boundary)
+    ├─ all unsafe code confined here
+    ├─ RAII dataset / cache lifetime
+    └─ Light Mode vs Fast Mode
 ```
 
-### Key Decisions Made for Stability & Simplicity
+## Key Decisions
 
-- **Compute Plane is treated as the highest freeze risk** on low-spec machines → always leaves ≥ 1 core free and is under continuous throttle control.
-- **Hashrate splitting** is an advanced opt-in feature only (default off).
-- **NUMA support** is auto-detected and activated only when multi-node hardware is present.
+| Decision                        | Choice                          | Reason |
+|--------------------------------|---------------------------------|--------|
+| Most freeze-prone plane        | Compute Plane                   | RandomX is memory- and cache-hard |
+| Hashrate splitting             | Advanced option only (default off) | Keeps the common path simple |
+| NUMA support                   | Auto-detect, enable only if present | Avoids complexity for desktop users |
+| Wallet validation              | Mandatory before any worker starts | Prevents permanent loss of rewards |
 
 ## Current Status
 
-This repository contains a complete, compilable architectural foundation:
+The repository contains a complete, compilable architectural foundation.
 
-- Full module layout
-- Configuration system
-- Hardware auto-profiling
-- Anti-freeze watchdog
-- Multi-pool manager skeleton with health scoring
-- Strict wallet validation using the official `monero` crate
-- Placeholder RandomX bridge ready for FFI integration
+- Hardware detection and profile selection — done
+- Anti-freeze watchdog with proportional control — done
+- Strict wallet validation (official `monero` crate) — done
+- Multi-pool configuration + scoring formula — done
+- Worker lifecycle and throttle integration — done
+- RandomX bridge contract (ready for FFI) — done
 
-**Next required step for real hashrate**: integrate `librandomx` via bindgen + safe RAII wrappers (the bridge module is already prepared for this).
+**What is still required for real hashrate:**
 
-## Building
+1. Link `librandomx` and implement the bodies inside `src/randomx/bridge.rs`
+2. Implement a Stratum V1 client that feeds the existing job channel
+3. (Optional) core affinity, huge pages, full TUI
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for the detailed roadmap.
+
+## Quick Start (architecture verification)
 
 ```bash
 git clone https://github.com/abrahamdaud/xmr-adaptive-miner.git
 cd xmr-adaptive-miner
 cp config.example.toml config.toml
-# edit config.toml with your wallet address and preferred pools
-cargo build --release
+# edit the wallet address
+cargo run --release
 ```
 
-## Safety & Philosophy
+The binary will:
 
-- The program never asks for, stores, or handles private keys / seed phrases.
-- Sensitive data is zeroized on drop where applicable.
-- The design prioritizes system responsiveness over maximum theoretical hashrate on shared machines.
+1. Validate the wallet address
+2. Detect hardware and choose a profile
+3. Start the anti-freeze watchdog
+4. Spawn the configured number of worker threads
+5. Wait for Ctrl-C and shut down cleanly
+
+It does **not** yet produce real RandomX hashes — that is the next milestone.
+
+## Safety
+
+- Never requests, stores, or handles private keys or seed phrases
+- Sensitive buffers are designed to be zeroized on drop
+- The anti-freeze controller prioritises system responsiveness over theoretical maximum hashrate on shared machines
 
 ## License
 
