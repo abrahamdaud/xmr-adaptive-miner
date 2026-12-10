@@ -1,0 +1,44 @@
+# Example configuration for XMR Adaptive Miner
+
+[wallet]
+# Required. Must be a valid mainnet address (standard / integrated / subaddress)
+address = "4... your address here ..."
+
+[pools]
+# Primary pool (active)
+[[pools.nodes]]
+name = "supportxmr"
+url = "pool.supportxmr.com:443"
+tls = true
+priority = 1
+
+[[pools.nodes]]
+name = "hashvault"
+url = "pool.hashvault.pro:443"
+tls = true
+priority = 2
+
+[[pools.nodes]]
+name = "p2pool"
+url = "127.0.0.1:3333"
+tls = false
+priority = 10
+
+# Optional advanced feature (disabled by default)
+[pools.split]
+enabled = false
+primary_ratio = 0.80          # 80 % to highest-scored pool
+secondary_ratio = 0.20        # 20 % to next best (often P2Pool)
+
+[hardware]
+# Auto-detect is recommended. Override only if you know what you are doing.
+auto_profile = true
+# force_mode = "light" | "fast" | "maximal"
+leave_cores_free = 1          # always leave at least this many cores for OS
+max_cpu_percent = 92.0        # anti-freeze threshold
+
+[anti_freeze]
+enabled = true
+check_interval_ms = 500
+critical_ram_mb = 350
+thermal_limit_c = 85.0

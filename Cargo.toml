@@ -1,0 +1,27 @@
+[package]
+name = "xmr-adaptive-miner"
+version = "0.1.0"
+edition = "2021"
+description = "Adaptive, anti-freeze Monero RandomX miner with multi-pool support"
+license = "MIT"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+sysinfo = "0.32"
+core_affinity = "0.8"
+sha3 = "0.10"
+zeroize = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+clap = { version = "4", features = ["derive"] }
+ratatui = "0.29"
+crossterm = "0.28"
+monero = "0.21"          # for robust address validation
+thiserror = "1"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
